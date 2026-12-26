@@ -16,3 +16,7 @@ li p { margin: 0; overflow-wrap: anywhere; }
 .who { font-weight: 600; }
 .when { color: var(--soft); font-size: 0.9rem; }
 .body { white-space: pre-wrap; }
+.thread { margin: 0; }
+.thread li:first-child { border-top: none; }
+.thread li:only-child { cursor: pointer; }
+.match { border-inline-start: 0.3rem solid #db9516; padding-inline: 0.75rem; background: #db951622; }

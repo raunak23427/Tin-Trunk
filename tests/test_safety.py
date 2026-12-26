@@ -78,6 +78,41 @@ def test_web_page_is_local(server: Server) -> None:
 
 
 # Rule 3: show message text as text.
+def test_context(server: Server, filled: sqlite3.Connection) -> None:
+    path = "/api/context"
+    assert ask(server, path=path, X_Trunk_Token="wrong") == 401
+    for bad in ("[]", "{}", '{"before": true, "after": 1}', '{"before": 1, "after": -1}'):
+        assert send(server, "POST", path, {}, bad)[0] == 400
+
+    filled.execute("INSERT INTO chats VALUES (90, 'test', 'Empty')")
+    filled.execute("INSERT INTO chats VALUES (91, 'test', 'Other')")
+    for i in range(100, 126):
+        filled.execute(
+            """INSERT INTO messages
+               (id, chat_id, alias_id, import_id, sent_at, body, search_key, fingerprint)
+               SELECT ?, ?, alias_id, import_id, 42, 'test', 'test', randomblob(16)
+               FROM messages LIMIT 1""",
+            (i, 91 if i == 111 else 90),
+        )
+    filled.commit()
+
+    def page(before: int, after: int, expected: int = 200) -> dict[str, list[dict[str, int]]]:
+        body = json.dumps({"before": before, "after": after})
+        status, text, _ = send(server, "POST", path, {}, body)
+        assert status == expected
+        return dict(json.loads(text)) if status == 200 else {}
+
+    page(111, 112, 404)
+    page(999, 999, 404)
+    first = page(112, 112)
+    assert [m["id"] for m in first["before"]] == list(range(101, 111))
+    assert [m["id"] for m in first["after"]] == list(range(113, 123))
+    last = page(101, 122)
+    assert [m["id"] for m in last["before"]] == [100]
+    assert [m["id"] for m in last["after"]] == [123, 124, 125]
+    assert page(100, 125) == {"before": [], "after": [], "more": False}
+
+
 def test_message_is_never_html(server: Server) -> None:
     _, text, headers = send(server, "POST", "/api/search", {})
     assert headers["Content-Type"] == "application/json"

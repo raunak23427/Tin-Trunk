@@ -114,7 +114,7 @@ For your own chats, leave `--home` out. To get an export in WhatsApp, open a cha
 | --- | --- |
 | `tintrunk add <file or folder>` | Import an export. `--tz +05:30` sets the time zone of the phone, if it is not the one of your computer. |
 | `tintrunk find <words>` | Search. Filters: `--from`, `--chat`, `--app`, `--after`, `--before`. `--exact` hides other spellings. |
-| `tintrunk open` | Start the web page in your browser |
+| `tintrunk open` | Search in your browser. Click a result to see up to ten messages on each side in the same chat. Select Show more to expand both sides again. |
 | `tintrunk list` | Show the imported chats |
 | `tintrunk forget <chat>` | Delete a chat from the database. `--person` deletes a person. |
 | `tintrunk importers` | List the supported apps |

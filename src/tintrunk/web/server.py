@@ -3,6 +3,7 @@
 import hmac
 import json
 import secrets
+import sqlite3
 import threading
 import webbrowser
 from contextlib import closing
@@ -23,6 +24,19 @@ FILES = {
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/logo.svg": ("logo.svg", "image/svg+xml"),
 }
+
+
+def _neighbors(con: sqlite3.Connection, cursor: int, *, earlier: bool) -> list[dict[str, Any]]:
+    comparison, order = ("<", "DESC") if earlier else (">", "ASC")
+    rows = con.execute(
+        f"""SELECT m.id, a.name, m.sent_at, m.body
+            FROM messages m JOIN aliases a ON a.id = m.alias_id
+            WHERE m.chat_id = (SELECT chat_id FROM messages WHERE id = ?)
+              AND (m.sent_at, m.id) {comparison} (SELECT sent_at, id FROM messages WHERE id = ?)
+            ORDER BY m.sent_at {order}, m.id {order} LIMIT 11""",
+        (cursor, cursor),
+    )
+    return [dict(id=i, sender=name, sent_at=ts, body=body) for i, name, ts, body in rows]
 
 
 class Server(ThreadingHTTPServer):
@@ -61,6 +75,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(403, "tintrunk: the request must come from the Tin Trunk page")
         elif self.path == "/api/search":
             self._search()
+        elif self.path == "/api/context":
+            self._context()
         elif self.path == "/api/quit":
             self._send(204, "")
             threading.Thread(target=self.server.shutdown).start()
@@ -75,12 +91,47 @@ class Handler(BaseHTTPRequestHandler):
         self._send(421, "tintrunk: unknown Host")
         return False
 
+    def _read_body(self) -> dict[str, Any]:
+        size = int(self.headers.get("Content-Length", ""))
+        if not 0 <= size <= MAX_BODY:
+            raise ValueError
+        data = json.loads(self.rfile.read(size))
+        if not isinstance(data, dict):
+            raise ValueError
+        return data
+
+    def _context(self) -> None:
+        try:
+            data = self._read_body()
+            left, right = data.get("before"), data.get("after")
+            if type(left) is not int or type(right) is not int:
+                raise ValueError
+            if not (0 < left < 2**63 and 0 < right < 2**63):
+                raise ValueError
+        except ValueError:
+            self._send(400, "tintrunk: the request is not valid")
+            return
+        with closing(store.connect(self.server.home)) as con:
+            same_chat = con.execute(
+                """SELECT 1 FROM messages l JOIN messages r ON l.chat_id = r.chat_id
+                   WHERE l.id = ? AND r.id = ? AND (l.sent_at, l.id) <= (r.sent_at, r.id)""",
+                (left, right),
+            ).fetchone()
+            if not same_chat:
+                self._send(404, "tintrunk: message range not found")
+                return
+            before = _neighbors(con, left, earlier=True)
+            after = _neighbors(con, right, earlier=False)
+        answer = {
+            "before": before[:10][::-1],
+            "after": after[:10],
+            "more": len(before) > 10 or len(after) > 10,
+        }
+        self._send(200, json.dumps(answer).encode(), "application/json")
+
     def _search(self) -> None:
         try:
-            size = int(self.headers.get("Content-Length", ""))
-            if not 0 <= size <= MAX_BODY:
-                raise ValueError
-            asked = {k: str(v) for k, v in json.loads(self.rfile.read(size)).items()}
+            asked = {k: str(v) for k, v in self._read_body().items()}
             filters = Filters(
                 asked.get("from", ""),
                 asked.get("chat", ""),

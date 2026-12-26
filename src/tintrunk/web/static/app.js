@@ -27,6 +27,53 @@ async function call(path, body) {
   return res;
 }
 
+function message(parent, hit) {
+  const li = add(parent, "li", "");
+  add(li, "p", hit.chat ? hit.sender + " in " + hit.chat : hit.sender, "who");
+  const when = new Date(hit.sent_at).toLocaleString();
+  add(li, "p", hit.app ? when + ", " + hit.app : when, "when");
+  add(li, "p", hit.body, "body");
+  return li;
+}
+
+function result(list, hit) {
+  const item = add(list, "li", "");
+  const thread = add(item, "ol", "", "thread");
+  const match = message(thread, hit);
+  const button = add(item, "button", "Show context");
+  const error = add(item, "p", "");
+  error.setAttribute("role", "status");
+  let before = hit.id;
+  let after = hit.id;
+
+  async function expand() {
+    if (button.disabled || button.hidden) return;
+    button.disabled = true;
+    error.textContent = "";
+    try {
+      const res = await call("context", { before, after });
+      const page = await res.json();
+      const earlier = document.createDocumentFragment();
+      for (const row of page.before) message(earlier, row);
+      thread.prepend(earlier);
+      for (const row of page.after) message(thread, row);
+      before = page.before[0]?.id ?? before;
+      after = page.after.at(-1)?.id ?? after;
+      match.classList.add("match");
+      match.setAttribute("aria-current", "true");
+      button.textContent = "Show more";
+      button.hidden = !page.more;
+      match.scrollIntoView({ block: "center" });
+    } catch (err) {
+      error.textContent = err.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+  match.addEventListener("click", expand);
+  button.addEventListener("click", expand);
+}
+
 function show(hits) {
   $("results").replaceChildren();
   $("message").textContent = hits.length ? hits.length + " messages" : "No message found.";
@@ -39,10 +86,7 @@ function show(hits) {
       add($("results"), "h2", "Other spellings");
     }
     list = list || add($("results"), "ol", "");
-    const li = add(list, "li", "");
-    add(li, "p", hit.sender + " in " + hit.chat, "who");
-    add(li, "p", new Date(hit.sent_at).toLocaleString() + ", " + hit.app, "when");
-    add(li, "p", hit.body, "body");
+    result(list, hit);
   }
 }
 
