@@ -116,8 +116,14 @@ For your own chats, leave `--home` out. To get an export in WhatsApp, open a cha
 | `tintrunk find <words>` | Search. Filters: `--from`, `--chat`, `--app`, `--after`, `--before`. `--exact` hides other spellings. |
 | `tintrunk open` | Start the web page in your browser |
 | `tintrunk list` | Show the imported chats |
+| `tintrunk people merge "Asha" "asha.r"` | Join two full names. If a name matches several people, choose by app. |
+| `tintrunk people split` | Undo the most recent merge. Repeat to undo earlier merges in reverse order. |
 | `tintrunk forget <chat>` | Delete a chat from the database. `--person` deletes a person. |
 | `tintrunk importers` | List the supported apps |
+
+After a merge, `tintrunk find meeting --from Asha` searches both names, including later
+imports. Messages keep their original sender names. Forgetting a person deletes messages
+under all their joined names. Split cannot recover deleted messages.
 
 The database is in `%LOCALAPPDATA%\TinTrunk` on Windows and in `~/.local/share/tintrunk` on Linux.
 

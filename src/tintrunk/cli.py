@@ -8,7 +8,7 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from tintrunk import __version__, forget, pipeline, store
+from tintrunk import __version__, forget, people, pipeline, store
 from tintrunk.errors import TinTrunkError
 from tintrunk.importers import IMPORTERS
 from tintrunk.search import EXACT, Filters, search
@@ -61,6 +61,14 @@ def _parser() -> argparse.ArgumentParser:
     find.set_defaults(run=_find)
 
     commands.add_parser("list", help="show the imported chats").set_defaults(run=_list)
+
+    person = commands.add_parser("people", help="manage names for the same person")
+    actions = person.add_subparsers(required=True)
+    merge = actions.add_parser("merge", help="join two people by their full names")
+    merge.add_argument("first")
+    merge.add_argument("second")
+    merge.set_defaults(run=_merge)
+    actions.add_parser("split", help="undo the last merge").set_defaults(run=_split)
 
     delete = commands.add_parser("forget", help="delete a chat or a person from the database")
     delete.add_argument("name", help="the full name")
@@ -116,6 +124,36 @@ def _list(con: sqlite3.Connection, args: argparse.Namespace) -> int:
     )
     for app, title, number in rows:
         print(printable(f"{app}  {title}  ({number} messages)"))
+    return 0
+
+
+def _choose_person(con: sqlite3.Connection, name: str) -> int:
+    choices = people.choices(con, name)
+    if len(choices) == 1:
+        return next(iter(choices))
+    for number, apps in enumerate(choices.values(), 1):
+        print(printable(f"{number}. {name} ({', '.join(apps)})"))
+    try:
+        answer = int(input("Choose a person by number: "))
+    except (ValueError, EOFError):
+        answer = 0
+    if not 1 <= answer <= len(choices):
+        raise TinTrunkError("invalid choice, nothing was merged")
+    return list(choices)[answer - 1]
+
+
+def _merge(con: sqlite3.Connection, args: argparse.Namespace) -> int:
+    version = people.version(con)
+    first = _choose_person(con, args.first)
+    second = _choose_person(con, args.second)
+    people.merge(con, first, second, version)
+    print("Merged. Use tintrunk people split to undo.")
+    return 0
+
+
+def _split(con: sqlite3.Connection, args: argparse.Namespace) -> int:
+    people.split(con)
+    print("Undid the last merge.")
     return 0
 
 

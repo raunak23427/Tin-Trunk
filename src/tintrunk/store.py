@@ -39,6 +39,16 @@ MIGRATIONS = [
     CREATE VIRTUAL TABLE keys_fts USING fts5(
         search_key, content='messages', content_rowid='id', {TOKENS});
     """,
+    """
+    CREATE TABLE person_merges (
+        merge_id INTEGER NOT NULL,
+        alias_id INTEGER NOT NULL REFERENCES aliases(id) ON DELETE CASCADE,
+        moved INTEGER NOT NULL,
+        preferred INTEGER NOT NULL,
+        PRIMARY KEY (merge_id, alias_id));
+    CREATE INDEX merges_by_alias ON person_merges (alias_id);
+    CREATE INDEX aliases_by_person ON aliases (person_id, name);
+    """,
 ]
 
 

@@ -50,6 +50,13 @@ def forget(con: sqlite3.Connection, where: str, id: int) -> None:
         con.execute("DELETE FROM chats WHERE id NOT IN (SELECT chat_id FROM messages)")
         con.execute("DELETE FROM aliases WHERE id NOT IN (SELECT alias_id FROM messages)")
         con.execute("DELETE FROM people WHERE id NOT IN (SELECT person_id FROM aliases)")
+        # A merged person can survive the deletion of the alias that supplied their name.
+        con.execute(
+            """UPDATE people SET name = (
+                   SELECT min(name) FROM aliases WHERE person_id = people.id)
+               WHERE NOT EXISTS (
+                   SELECT 1 FROM aliases WHERE person_id = people.id AND name = people.name)"""
+        )
         # The name of an export file often has the name of the chat in it.
         con.execute("DELETE FROM imports WHERE id NOT IN (SELECT import_id FROM messages)")
         for table in ("messages_fts", "keys_fts"):
