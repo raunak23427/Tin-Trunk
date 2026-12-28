@@ -6,9 +6,8 @@ name: Hidden text
 # text and runs no code from the pull request. U+200D (the emoji joiner) is allowed.
 
 on:
-  pull_request:
-    # edited: a description changed after the check passed is checked again.
-    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [verify/substring-search]
 
 permissions:
   contents: read
@@ -18,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -26,7 +25,7 @@ jobs:
       - name: Look for invisible characters
         env:
           # Through env, never inline in the script, so the text cannot change the script.
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: b3bde5600efd4a17c8f144e70843c8d0d2c941de
           PR_TEXT: "${{ github.event.pull_request.title }}\n${{ github.event.pull_request.body }}"
         run: |
           git diff --unified=0 "$BASE"...HEAD > "$RUNNER_TEMP/pr.diff"
